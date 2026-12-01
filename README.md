@@ -8,7 +8,7 @@ We learned each building's normal electricity use from 2016, predicted what it s
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/tansuuludag/building-data-genome-2-dbt/blob/main/notebooks/bdg2_enerji_analizi_ve_tahmin.ipynb)
 
-📄 [Full presentation (PDF)](docs/bdg2_sunum.pdf)
+📄 [Full presentation (PDF)](docs/BDG2_Enerji_Analizi.pdf)
 
 ## Key findings
 

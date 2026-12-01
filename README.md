@@ -1,8 +1,36 @@
-# Building Data Genome 2 – Energy Waste by Building
+# Building Data Genome 2 – Where Does the Energy Bill Go Above Normal?
 
-**Question:** How much of the energy bill is wasted, and in which building?
+**Question:** How much of the electricity bill is above what each building *should* use, and in which building?
 
-We learn each building's normal electricity use from 2016 and predict what it *should* use in 2017. The gap between actual and expected use shows possible waste, in kWh and in dollars.
+We learned each building's normal electricity use from 2016, predicted what it should use in 2017, and compared that with what it actually used. The gap is shown in kWh and in dollars, and turned into a monthly check that a facilities team can run.
+
+> Workintech Data Analyst Bootcamp (DATA0826.2) team project · Tansu Uludağ, Furkan Yurtbak, Ümit Kargacı
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/tansuuludag/building-data-genome-2-dbt/blob/main/notebooks/bdg2_enerji_analizi_ve_tahmin.ipynb)
+
+📄 [Full presentation (PDF)](docs/bdg2_sunum.pdf)
+
+## Key findings
+
+| | |
+|---|---|
+| Buildings in the scorecard | 1,505 (1,423 with a full year of 2017 data) |
+| Electricity cost, 2016–2017 | $406.5 million |
+| Reliable model (CV(RMSE) < 25%) | 890 buildings |
+| Flagged (more than 10% above expected) | **42 buildings** |
+| Gap in flagged buildings | **6.94 GWh ≈ $874,543** (2017) |
+| Share of the gap in the top 10 buildings | **69%** |
+
+- **Calendar:** the median building uses 12.5% less on weekends and 13.4% less on public holidays. Offices drop most (18.5%), lodging barely changes (2.0%).
+- **Temperature:** 29.6% of buildings use more in heat, 24.5% more in cold. Climate decides the direction: 55.6% of Washington buildings react to heat, 54.2% of Cardiff buildings to cold.
+- **Concentration:** the gap is not spread evenly. Ten buildings carry 69% of it; one campus (Berkeley) carries 42%.
+- **Monthly check:** a simple rule (cumulative gap above 10% for two months in a row) catches 41 of the 42 flagged buildings, on average 4.5 months into the year.
+
+**Recommendation:** start with the top 10 buildings, run the monthly check, and measure after one quarter whether the gap closed. The other 32 flagged buildings serve as the comparison group.
+
+![Flagged buildings](docs/images/42_bina.png)
+![Top 10 buildings](docs/images/ilk_10_bina.png)
+![Monthly check for one building](docs/images/chad.png)
 
 ## Pipeline
 
@@ -19,7 +47,7 @@ BigQuery  marts (dim_building, fct_building_daily)
 BigQuery  bdg2_ml.predictions_daily
    │  dbt
    ▼
-BigQuery  fct_building_scorecard  ──►  Power BI / Data Studio
+BigQuery  fct_building_scorecard  ──►  Power BI
 ```
 
 ## dbt layers
@@ -53,22 +81,28 @@ Local currencies are converted to USD with yearly average exchange rates (Federa
 
 ## Model
 
-- **Baseline:** the building's 2016 average for the same day of the week.
-- **LightGBM:** corrects the baseline for weather, holidays and season. One model learns all buildings together.
-- **Model choice per building:** tested on 2016 Q4 before looking at 2017.
-- **Metric:** CV(RMSE). ASHRAE Guideline 14 uses 15% for monthly and 30% for hourly data; for daily data we use 25%.
+This is a **regression problem**: the target is daily kWh.
 
-## Results (2017)
+- **Baseline model:** the building's 2016 average for the same day of the week (holidays excluded). It knows nothing about weather and is the benchmark the ML model has to beat.
+- **LightGBM regression:** a gradient-boosted tree model that corrects the baseline for weather, calendar and season. The target is *actual / baseline*, so one model learns all buildings together while each building keeps its own level. Features: temperature (mean, max, min), dew point, heating and cooling degree days, day of week, weekend, holiday, month, week of year, site, primary use, floor area.
+- **Model choice per building:** both models were trained on January–September 2016 and tested on October–December 2016. Each building uses the model with the lower error. LightGBM won in 864 buildings, the baseline in 559. 2017 was not used for this choice, so there is no leakage.
+- **Metric:** CV(RMSE) = RMSE / mean daily use. ASHRAE Guideline 14 uses 15% for monthly and 30% for hourly data; for daily data we use 25%.
 
-| | |
+| 2017 median CV(RMSE), 1,423 buildings | |
 |---|---|
-| Buildings | 1,636 (1,505 with predictions, 1,423 with a full year) |
-| Daily rows | 1,054,259 |
-| Median CV(RMSE) | 19.7% |
-| Flagged buildings | 40 (reliable model and more than 10% above expected) |
-| Extra use in flagged buildings | 6.8 GWh ≈ $0.86 million |
+| Baseline | 22.7% |
+| LightGBM | 20.8% |
+| Chosen per building | **19.7%** |
 
-A flagged building is a **candidate for review**, not proven waste. The use of the building may have changed.
+**Threshold sensitivity:** between 20% and 30% the number of flagged buildings moves from 26 to 62, and the flag rate rises with the threshold. Above 25%, model error starts to mix into the gap, so 25% is used.
+
+## Limits
+
+- A flagged building is a **candidate for review**, not proven waste. Its use may have changed.
+- 2016 is taken as normal, so the gap is a **lower bound**.
+- Cost = measured kWh × official commercial price (no taxes or demand charges), not the real bill.
+- 29 buildings with a gap above 25% are kept on a separate list: most likely meter or data issues, to be checked first.
+- Only electricity is modelled; many buildings heat with steam or gas.
 
 ## How to run
 
@@ -82,4 +116,4 @@ dbt build
 
 ## Data
 
-Miller, C. et al. (2020). *The Building Data Genome Project 2.* Scientific Data. [GitHub](https://github.com/buds-lab/building-data-genome-project-2)
+Miller, C. et al. (2020). *The Building Data Genome Project 2, energy meter data from the ASHRAE Great Energy Predictor III competition.* Scientific Data. [GitHub](https://github.com/buds-lab/building-data-genome-project-2)
